@@ -53,7 +53,7 @@ INJURY_MIN_PROJECTION = 5.0 # ...was projected for at least this many points...
 TRADED_MESSAGE = 244        # message type for a completed trade in the league activity feed
 SKIPPED_PLAYOFF_TIERS = ("LOSER", "CONSOLATION")  # consolation games don't count toward records
 DRAFT_SKIP_POSITIONS = {5, 16}  # K and D/ST: nearly all go late and finish top 20, so they'd swamp "late gems"
-CACHE_VERSION = 23            # bump when season processing changes so cached seasons get rebuilt
+CACHE_VERSION = 24            # bump when season processing changes so cached seasons get rebuilt
 
 LINE_FIELDS = ["w", "l", "t", "pf", "xw", "g", "seed", "finish", "playoffs", "last",
                "champ", "inj", "ssC", "ssT", "r1Bust", "lateHits", "posPts"]
@@ -624,6 +624,39 @@ def process_season(api: Espn, year: int, box_scores: bool) -> dict | None:
     status = data.get("status") or {}
     last_sp = (status.get("finalScoringPeriod") if complete else (status.get("latestScoringPeriod") or 1) - 1) or 17
 
+    # Playoff weeks: every team's score from whatever matchup it played (championship, consolation or
+    # other), so the page can build this league's own 7th-place game and Sacko bowl from the real scores
+    playoff_scores = defaultdict(dict)
+    for m in data.get("schedule", []):
+        mp = m.get("matchupPeriodId", 0)
+        if mp <= reg_periods or m.get("winner") == "UNDECIDED":
+            continue
+        for side in ("home", "away"):
+            t = m.get(side) or {}
+            if t.get("teamId") in key_of:
+                playoff_scores[mp][key_of[t["teamId"]]] = round(t.get("totalPoints", 0.0), 2)
+
+    # The week coming up (season still going): each team's projected starting-lineup points, for win odds
+    upcoming = None
+    undecided = [m.get("matchupPeriodId", 0) for m in data.get("schedule", []) if m.get("winner") == "UNDECIDED"]
+    if not complete and undecided:
+        mp = min(undecided)
+        periods = (data["settings"]["scheduleSettings"].get("matchupPeriods") or {})
+        sp = (periods.get(str(mp)) or [mp])[0]
+        try:
+            roster = api.league(year, ["mRoster"], {"scoringPeriodId": sp}) or {}
+            teams_proj = {}
+            for t in roster.get("teams", []):
+                if t.get("id") not in key_of:
+                    continue
+                entries = [parse_entry(e, sp) for e in ((t.get("roster") or {}).get("entries") or [])]
+                starters = [e for e in entries if e["slot"] not in NON_STARTER_SLOTS]
+                teams_proj[key_of[t["id"]]] = {"proj": round(sum(e["proj"] for e in starters), 2),
+                                               "actual": round(sum(e["actual"] for e in starters), 2)}
+            upcoming = {"mp": mp, "sp": sp, "teams": teams_proj}
+        except Exception as e:  # noqa: BLE001
+            log(f"  {year}: couldn't load projections for week {sp} ({e})")
+
     # Weekly lineups: start/sit and mid-game injuries (also the source for trades)
     did_box, rosters, counted_sp = False, None, set()
     if box_scores and year >= BOX_SCORES_FROM:
@@ -727,7 +760,8 @@ def process_season(api: Espn, year: int, box_scores: bool) -> dict | None:
 
     return {"v": CACHE_VERSION, "year": year, "size": size, "complete": complete, "boxScores": did_box,
             "playoffTeams": playoff_teams, "name": (data.get("settings") or {}).get("name"),
-            "lines": lines, "games": games, "trades": trade_report, "tradeCheck": diag, "draft": draft}
+            "lines": lines, "games": games, "trades": trade_report, "tradeCheck": diag, "draft": draft,
+            "regWeeks": reg_periods, "playoffScores": playoff_scores, "upcoming": upcoming}
 
 
 # ---------- Whole league ----------
@@ -762,6 +796,7 @@ def assemble(league_id: int, results: list[dict]) -> dict:
     ix = lambda k: idx[alias.get(k, k)]  # noqa: E731
 
     seasons, sizes, playoff_teams, games, trades, draft = {}, {}, {}, [], [], []
+    playoff_scores, reg_weeks, upcoming = {}, {}, None
     for r in results:
         row = [None] * len(order)
         for k, ln in r["lines"].items():
@@ -772,6 +807,11 @@ def assemble(league_id: int, results: list[dict]) -> dict:
         games += [{"y": r["year"], "wk": g["wk"], "a": ix(g["a"]), "b": ix(g["b"]),
                    "sa": g["sa"], "sb": g["sb"], "po": g["po"]} for g in r["games"]]
         draft += [{**d, "y": r["year"], "m": ix(d["m"])} for d in r.get("draft", [])]
+        playoff_scores[str(r["year"])] = {str(mp): {str(ix(k)): pts for k, pts in by.items()} for mp, by in (r.get("playoffScores") or {}).items()}
+        reg_weeks[str(r["year"])] = r.get("regWeeks")
+        if r.get("upcoming"):
+            upcoming = {"y": r["year"], "mp": r["upcoming"]["mp"], "sp": r["upcoming"]["sp"],
+                        "teams": {str(ix(k)): v for k, v in r["upcoming"]["teams"].items()}}
         for t in r.get("trades", []):
             trades.append({"y": r["year"], "wk": t["wk"], "date": t["date"], "minor": t.get("minor", False),
                            "pending": t.get("pending", False), "unverified": t.get("unverified", False), "sides": [
@@ -794,6 +834,9 @@ def assemble(league_id: int, results: list[dict]) -> dict:
         "games": games,
         "trades": trades,
         "draft": draft,
+        "regWeeks": reg_weeks,
+        "playoffScores": playoff_scores,
+        "upcoming": upcoming,
         "tradeCheck": {str(r["year"]): r.get("tradeCheck") for r in results},
         "previousLeagues": [{"id": pid, "first": a, "last": b} for pid, a, b in PREVIOUS_LEAGUES
                             if any(r.get("leagueId") == pid for r in results)],
