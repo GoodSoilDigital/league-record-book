@@ -222,6 +222,7 @@ svg text { font-family: var(--font-body); }
 .pill.champ { background: var(--accent); color: var(--bg); }
 .pill.po { background: color-mix(in oklab, var(--good) 20%, var(--surface)); color: var(--ink); }
 .pill.last { background: color-mix(in oklab, var(--bad) 22%, var(--surface)); color: var(--ink); }
+.pill.sacko { background: var(--bad); color: var(--bg); }
 .pill.runner { background: color-mix(in oklab, var(--accent) 22%, var(--surface)); color: var(--ink); }
 .pill.push { background: var(--sunken); color: var(--muted); }
 
@@ -621,7 +622,7 @@ svg text { font-family: var(--font-body); }
       if (g.po) { const [win, lose] = g.sa >= g.sb ? [g.a, g.b] : [g.b, g.a]; rec[win].pw++; rec[lose].pl++; }
     });
     return D.managers.map((m, i) => {
-      const lines = ys.map(y => { const l = (D.seasons[y] || [])[i]; return l ? { y, ...l, label: finishLabel(y, l) } : null; }).filter(Boolean);
+      const lines = ys.map(y => { const l = (D.seasons[y] || [])[i]; return l ? { y, ...l, label: finishLabel(y, l, i) } : null; }).filter(Boolean);
       const finished = lines.filter(l => isNum(l.finish));
       const sum = k => { let s = null; lines.forEach(l => { if (isNum(l[k])) s = (s || 0) + Number(l[k]); }); return s; };
       const fin = lines.map(l => l.finish).filter(isNum);
@@ -634,7 +635,7 @@ svg text { font-family: var(--font-body); }
         pf: played ? r.pf : null, pa: played ? r.pa : null,
         ppg: played ? r.pf / played : null, papg: played ? r.pa / played : null,
         pw: r.pw, pl: r.pl, poPct: r.pw + r.pl ? r.pw / (r.pw + r.pl) : null,
-        sacko: finished.length ? finished.filter(l => l.label === "Bottom 4").length : null,
+        sacko: finished.length ? finished.filter(l => l.label === "Bottom 4" || l.label === "Sacko").length : null,
         regW: (sum("w") || 0) + (sum("t") || 0) / 2, xw: sum("xw") || 0,
         wae: g ? ((sum("w") || 0) + (sum("t") || 0) / 2 - (sum("xw") || 0)) / g * 100 : null,
         playoffs: sum("playoffs"), poSeasons: lines.filter(l => isNum(l.playoffs) || typeof l.playoffs === "boolean").length,
@@ -658,18 +659,36 @@ svg text { font-family: var(--font-body); }
     return { w, l, t, pf, pa };
   }
   const recStr = (w, l, t) => `${w}-${l}${t ? `-${t}` : ""}`;
+  // Who lost the Sacko game: the Sacko bowl (seeds 9–12, losers advance) replayed from each team's real
+  // playoff-week scores. null until both rounds have been played.
+  const sackoCache = {};
+  function sackoLoserOf(y) {
+    if (y in sackoCache) return sackoCache[y];
+    const size = Number((D.sizes || {})[y]) || 12;
+    const reg = (D.regWeeks || {})[y] || Math.max(...D.games.filter(g => g.y === y && !g.po).map(g => g.wk));
+    const bySeed = {};
+    (D.seasons[y] || []).forEach((l, m) => { if (l && isNum(l.seed)) bySeed[l.seed] = m; });
+    const score = (wk, m) => (((D.playoffScores || {})[y] || {})[wk] || {})[m];
+    const loser = (wk, a, b) => {
+      if (a === undefined || b === undefined || !isNum(score(wk, a)) || !isNum(score(wk, b))) return undefined;
+      return score(wk, a) >= score(wk, b) ? b : a;
+    };
+    const l1 = loser(reg + 1, bySeed[size - 3], bySeed[size]), l2 = loser(reg + 1, bySeed[size - 2], bySeed[size - 1]);
+    const result = loser(reg + 2, l1, l2);
+    return (sackoCache[y] = result === undefined ? null : result);
+  }
 
-  // Season result: Champion, Runner-up, Playoffs, Push (just missed), or Bottom 4 (Sacko bracket)
-  function finishLabel(y, l) {
+  // Season result: Champion, Runner-up, Playoffs, Push (just missed), Bottom 4 (Sacko bowl), or Sacko (lost it)
+  function finishLabel(y, l, m) {
     if (!isNum(l.finish)) return "In progress";
     if (l.finish === 1) return "Champion";
     if (l.finish === 2) return "Runner-up";
     const size = Number((D.sizes || {})[y]) || MAXN, po = Number((D.playoffTeams || {})[y]) || 6;
     if (l.playoffs === true || (isNum(l.seed) && l.seed <= po)) return "Playoffs";
-    if (isNum(l.seed) && l.seed > size - 4) return "Bottom 4";
+    if (isNum(l.seed) && l.seed > size - 4) return m !== undefined && sackoLoserOf(y) === m ? "Sacko" : "Bottom 4";
     return "Push";
   }
-  const LABEL_PILL = { "Champion": "champ", "Runner-up": "runner", "Playoffs": "po", "Push": "push", "Bottom 4": "last", "In progress": "push" };
+  const LABEL_PILL = { "Champion": "champ", "Runner-up": "runner", "Playoffs": "po", "Push": "push", "Bottom 4": "last", "Sacko": "sacko", "In progress": "push" };
 
   // ---------- Metric definitions ----------
   const fmt1 = v => v.toFixed(1), fmtPct = v => v.toFixed(1) + "%", fmtInt = v => String(v);
@@ -1195,7 +1214,7 @@ svg text { font-family: var(--font-body); }
       ranksOn = !t.pending && weeksSince(t) >= MIN_WEEKS;
       const sides = t.sides.map(s => {
         const g = t.pending ? null : gradeOf(s, t), cf = s.cf || {}, season = ((D.seasons[t.y] || [])[s.m]);
-        const label = season ? finishLabel(t.y, season) : null;
+        const label = season ? finishLabel(t.y, season, s.m) : null;
         return `<div class="side ${!t.pending && v.winner === s.m ? "won" : ""}">
           <div class="side-name"><span class="grade ${gradeClass(g)}" title="Trade grade">${g || "—"}</span><b>${name(s.m)}</b>${label ? `<span class="pill ${LABEL_PILL[label]}">${label}</span>` : ""}</div>
           <div class="side-totals">
@@ -1392,6 +1411,7 @@ svg text { font-family: var(--font-body); }
         { title: "Longest winning streak", list: top(streaks.w, r => r.n, true), val: r => `${r.n} W`, who: r => nm(r.m), ctx: span },
         { title: "Longest losing streak", list: top(streaks.l, r => r.n, true), val: r => `${r.n} L`, who: r => nm(r.m), ctx: span },
         { title: "Most championships", list: top(titles.filter(r => r.n), r => r.n, true), val: r => String(r.n), who: r => nm(r.m), ctx: r => pastTitles(r.m) ? `Includes ${pastNote(r.m)}` : "" },
+        { title: "Most Sackos", list: top(counts(D.years.filter(inRange).reduce((acc, yy) => { const s = sackoLoserOf(yy); if (s !== null) acc[s] = (acc[s] || 0) + 1; return acc; }, {})), r => r.n, true), val: r => String(r.n), who: r => nm(r.m), ctx: () => "Lost the Sacko game" },
         { title: "Most weekly high scores", list: top(counts(highs), r => r.n, true), val: r => String(r.n), who: r => nm(r.m), ctx: () => "Top score of the week, regular season" },
         { title: "Most weekly low scores", list: top(counts(lows), r => r.n, true), val: r => String(r.n), who: r => nm(r.m), ctx: () => "Lowest score of the week, regular season" },
       ]],
