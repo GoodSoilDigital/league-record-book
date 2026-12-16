@@ -623,7 +623,7 @@ svg text { font-family: var(--font-body); }
     });
     return D.managers.map((m, i) => {
       const lines = ys.map(y => { const l = (D.seasons[y] || [])[i]; return l ? { y, ...l, label: finishLabel(y, l, i) } : null; }).filter(Boolean);
-      const finished = lines.filter(l => isNum(l.finish));
+      const finished = lines.filter(l => isNum(l.finish) || regDone(l.y));
       const sum = k => { let s = null; lines.forEach(l => { if (isNum(l[k])) s = (s || 0) + Number(l[k]); }); return s; };
       const fin = lines.map(l => l.finish).filter(isNum);
       const g = sum("g") || 0, ssT = sum("ssT"), r = rec[i], played = r.w + r.l + r.t;
@@ -638,7 +638,8 @@ svg text { font-family: var(--font-body); }
         sacko: finished.length ? finished.filter(l => l.label === "Bottom 4" || l.label === "Sacko").length : null,
         regW: (sum("w") || 0) + (sum("t") || 0) / 2, xw: sum("xw") || 0,
         wae: g ? ((sum("w") || 0) + (sum("t") || 0) / 2 - (sum("xw") || 0)) / g * 100 : null,
-        playoffs: sum("playoffs"), poSeasons: lines.filter(l => isNum(l.playoffs) || typeof l.playoffs === "boolean").length,
+        playoffs: lines.filter(l => ["Champion", "Runner-up", "Playoffs"].includes(l.label)).length,
+        poSeasons: lines.filter(l => l.label !== "In progress").length,
         lasts: sum("last"), titles: (sum("champ") || 0) + pastTitles(i), pastT: pastTitles(i),
         inj: sum("inj"), ss: ssT ? sum("ssC") / ssT * 100 : null,
         busts: sum("r1Bust"), lateHits: sum("lateHits"),
@@ -662,8 +663,13 @@ svg text { font-family: var(--font-body); }
   // Who lost the Sacko game: the Sacko bowl (seeds 9–12, losers advance) replayed from each team's real
   // playoff-week scores. null until both rounds have been played.
   // When each season's Sacko bowl was played. This league (2019 on): the first two playoff weeks. The earlier
-  // league (2016–2018) played it in the last two, alongside the semifinals and final. No Sacko was awarded in 2020.
-  const NO_SACKO = [2020];
+  // league (2016–2018) played it in the last two, alongside the semifinals and final.
+  const NO_SACKO = [];  // seasons with no Sacko awarded, if any
+  // A season's regular season is over once every regular week has been played; standings-based results
+  // (seeds, playoff and Sacko bowl spots, season records) count from then, before the playoffs end
+  const regDoneCache = {};
+  const regDone = y => y in regDoneCache ? regDoneCache[y] : (regDoneCache[y] = !!(D.regWeeks && D.regWeeks[y]) &&
+    D.games.some(g => g.y === y && !g.po && g.wk >= D.regWeeks[y]));
   const inPreviousLeague = y => (D.previousLeagues || []).some(p => y >= p.first && y <= p.last);
   const sackoRounds = (y, reg) => inPreviousLeague(y) ? [reg + 2, reg + 3] : [reg + 1, reg + 2];
   const sackoCache = {};
@@ -687,7 +693,7 @@ svg text { font-family: var(--font-body); }
 
   // Season result: Champion, Runner-up, Playoffs, Push (just missed), Bottom 4 (Sacko bowl), or Sacko (lost it)
   function finishLabel(y, l, m) {
-    if (!isNum(l.finish)) return "In progress";
+    if (!isNum(l.finish) && !regDone(y)) return "In progress";
     if (l.finish === 1) return "Champion";
     if (l.finish === 2) return "Runner-up";
     const size = Number((D.sizes || {})[y]) || MAXN, po = Number((D.playoffTeams || {})[y]) || 6;
@@ -1363,7 +1369,7 @@ svg text { font-family: var(--font-body); }
     // Finished regular seasons, one row per manager
     const seasonPA = {};
     games.filter(g => !g.po).forEach(g => { [[g.a, g.sb], [g.b, g.sa]].forEach(([m, x]) => { const k = g.y + ":" + m; seasonPA[k] = (seasonPA[k] || 0) + x; }); });
-    const seasonRows = D.years.filter(inRange).flatMap(y => (D.seasons[y] || []).map((l, m) => l && isNum(l.finish) ? {
+    const seasonRows = D.years.filter(inRange).flatMap(y => (D.seasons[y] || []).map((l, m) => l && (isNum(l.finish) || regDone(y)) ? {
       y, m, pf: l.pf, pa: seasonPA[y + ":" + m], rec: recStr(l.w, l.l, l.t), pct: (l.w + (l.t || 0) / 2) / Math.max(1, l.w + l.l + (l.t || 0)),
       wae: l.g ? ((l.w + (l.t || 0) / 2) - l.xw) / l.g * 100 : null } : null).filter(Boolean));
 
