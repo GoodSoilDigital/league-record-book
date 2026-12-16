@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>League Record Book</title>
+<meta name="claude:search" content="A fantasy football league history dashboard: standings, records, head-to-head grids, draft report cards, trade grades and playoff brackets with win chances. Visitors switch tabs and filter by season or manager. Scoreboard-style condensed type on a pale green ground with orange highlights.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -126,6 +127,36 @@ table { border-collapse: collapse; width: 100%; }
 /* Metric tabs */
 [hidden] { display: none !important; }
 
+/* Playoff brackets */
+.po-section { display: grid; gap: 10px; }
+.po-section h3 { font-size: 1.1rem; }
+.po-banner { display: flex; flex-wrap: wrap; gap: 10px; }
+.po-banner:empty { display: none; }
+.po-banner > div { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; display: grid; gap: 2px; min-width: 0; }
+.po-banner .k { font: 600 .68rem/1.2 var(--font-body); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.po-banner .v { font: 700 1.35rem/1.1 var(--font-display); }
+.bracket { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 18px; min-width: min-content; padding-bottom: 4px; }
+.round { display: grid; gap: 10px; align-content: space-around; min-width: 0; }
+.round-head { font: 600 .68rem/1.2 var(--font-body); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.mu { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.mu.mine { border-color: color-mix(in oklab, var(--accent) 55%, var(--line)); }
+.mu-row { display: grid; grid-template-columns: 1.7em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 10px; }
+.mu-row + .mu-row { border-top: 1px solid var(--line); }
+.mu-row .sd { font: 600 .75rem/1 var(--font-data); color: var(--muted); text-align: center; }
+.mu-row .nm { min-width: 0; display: grid; line-height: 1.2; }
+.mu-row .nm b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-row .nm span { font-size: .74rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mu-row .sc { font-family: var(--font-data); font-variant-numeric: tabular-nums; text-align: right; display: grid; line-height: 1.2; }
+.mu-row .sc small { font-size: .7rem; color: var(--muted); }
+.mu-row.win { background: color-mix(in oklab, var(--good) 10%, var(--surface)); }
+.mu-row.win .nm b::after { content: " ✓"; color: var(--good); }
+.mu-row.lose .nm b, .mu-row.lose .sc { color: var(--muted); }
+.mu-row.tbd .nm b { font-weight: 400; color: var(--muted); font-style: italic; }
+.mu-foot { padding: 4px 10px 6px; font-size: .7rem; color: var(--muted); border-top: 1px solid var(--line); background: var(--sunken); }
+.wp { height: 4px; display: flex; }
+.wp span:first-child { background: var(--accent); }
+.wp span:last-child { background: var(--bar); }
+
 /* Page tabs */
 .views { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .views button { background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; padding: 10px 14px 9px; cursor: pointer;
@@ -247,6 +278,7 @@ svg text { font-family: var(--font-body); }
 .side-totals.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 480px) { .side-totals.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .k-label { font: 600 .66rem/1.2 var(--font-body); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.got-row .ranks { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .side-name { align-items: center; justify-content: flex-start; flex-wrap: wrap; }
 .side-name .pill { margin-left: auto; }
 .scorecard tr.sel td { background: color-mix(in oklab, var(--accent) 12%, var(--surface)); }
@@ -299,6 +331,7 @@ svg text { font-family: var(--font-body); }
 
   <nav class="views" role="tablist" aria-label="Sections">
     <button role="tab" id="tab-dashboard" data-view="dashboard" aria-selected="true">Dashboard</button>
+    <button role="tab" id="tab-playoffs" data-view="playoffs" aria-selected="false">Playoffs</button>
     <button role="tab" id="tab-draft" data-view="draft" aria-selected="false">Draft</button>
     <button role="tab" id="tab-tendencies" data-view="tendencies" aria-selected="false">Tendencies</button>
     <button role="tab" id="tab-trades" data-view="trades" aria-selected="false">Trades</button>
@@ -352,6 +385,30 @@ svg text { font-family: var(--font-body); }
       <p class="muted">Seasons before 2018 use <code>/leagueHistory/{leagueId}?seasonId={year}</code>. Private leagues need the <code>espn_s2</code> and <code>SWID</code> cookies sent with each request.</p>
     </div>
     <div class="method" id="method"></div>
+  </section>
+  </div>
+
+  <div class="view" id="view-playoffs" role="tabpanel" aria-labelledby="tab-playoffs" hidden>
+  <section class="panel">
+    <div class="panel-head">
+      <h2 id="poTitle">Playoffs</h2>
+      <div class="field"><label for="poYear">Season</label><select id="poYear"></select></div>
+    </div>
+    <p class="metric-desc" id="poNote"></p>
+    <div id="poBanner" class="po-banner"></div>
+    <div class="po-section">
+      <h3>Championship</h3>
+      <div class="scroll-x"><div class="bracket" id="poChamp"></div></div>
+    </div>
+    <div class="po-section" id="poSeventhWrap">
+      <h3>7th-place game</h3>
+      <div class="scroll-x"><div class="bracket" id="poSeventh"></div></div>
+    </div>
+    <div class="po-section">
+      <h3>Sacko bowl</h3>
+      <p class="metric-desc">Seeds 9–12. Week 1: 9 vs 12 and 10 vs 11. Week 2: the two losers play, and the loser of that game takes the Sacko; the two winners play for 9th.</p>
+      <div class="scroll-x"><div class="bracket" id="poSacko"></div></div>
+    </div>
   </section>
   </div>
 
@@ -412,7 +469,7 @@ svg text { font-family: var(--font-body); }
         <label for="tradeHideMinor"><input type="checkbox" id="tradeHideMinor"> Hide minor trades</label>
       </div>
     </div>
-    <p class="metric-desc">Every completed trade from 2019 on, read from ESPN's weekly rosters (ESPN has no lineup history before 2019). Each side gets a grade from <b>points per week vs. no trade</b>: every regular-season week after the deal, we take the lineup the team actually set, pull out the players it received, and fill those spots with the best of what it traded away or had on the bench. Games the trade won or lost move the grade up or down a step. Player ranks show where each player stood at the trade, for the rest of the season, and at season's end, so you can spot who bought low and who sold high.</p>
+    <p class="metric-desc">Every completed trade from 2019 on. Each side is graded on its <b>edge over its trade partner</b>: its points per week vs. not trading, minus the partner's (A+ = 6+ points per week better, A = 3+, B = 1+, C = within 1, D = up to 3 worse, F = 3+ worse). To get each side's number, every week after the deal (regular season and championship bracket), we take the lineup the team actually set, pull out the players it received, and put back who would realistically have started, meaning the players it gave up or its highest-projected bench player. A player only counts for the team he was on. Each player shows his rank at the trade, while with his new team, and at season's end. Trades need 3 weeks of games before they're graded. Your own trades come straight from ESPN; trades between other managers are read from roster moves, since ESPN only shows each manager their own, so a few may be missing.</p>
     <div class="card scroll-x" style="padding:0"><table class="scorecard" id="scorecard"></table></div>
     <div class="trade-list" id="tradeList"></div>
   </section>
@@ -548,7 +605,7 @@ svg text { font-family: var(--font-body); }
   };
 
   // ---------- State ----------
-  const state = { from: 0, to: 0, sel: 0, sortKey: "avgFinish", sortDir: 1, metric: "avgFinish", tradeYear: "all", tradeTeam: "all", tradeHideMinor: false, view: "dashboard", showFormer: false, liveMgr: null };
+  const state = { from: 0, to: 0, sel: 0, sortKey: "avgFinish", sortDir: 1, metric: "avgFinish", tradeYear: "all", tradeTeam: "all", tradeHideMinor: false, view: "dashboard", showFormer: false, liveMgr: null, poYear: null };
   const save = () => { try { localStorage.setItem("lrb-view", JSON.stringify({ sel: state.sel, metric: state.metric, sortKey: state.sortKey, sortDir: state.sortDir, tradeYear: state.tradeYear, tradeTeam: state.tradeTeam, tradeHideMinor: state.tradeHideMinor, view: state.view, showFormer: state.showFormer })); } catch (e) {} };
   const inRange = y => y >= state.from && y <= state.to;
   const isNum = v => v !== null && v !== undefined && !Number.isNaN(v);
@@ -1039,29 +1096,37 @@ svg text { font-family: var(--font-body); }
   const RANK_SWING = 10;  // spots a player has to move for a bought-low / sold-high tag
   const MIN_WEEKS = 3;    // games needed after a trade before it gets a grade, a winner or tags
   const weeksSince = t => Math.max(0, ...t.sides.map(s => (s.cf && s.cf.weeks) || 0));
-  const judged = t => !t.pending && !t.minor && weeksSince(t) >= MIN_WEEKS;
+  // Minor (nobody started more than 2 weeks for his new team) only once there's been time to start 3
+  const isMinor = t => !!t.minor && weeksSince(t) >= MIN_WEEKS + 1;
+  const judged = t => !t.pending && !isMinor(t) && weeksSince(t) >= MIN_WEEKS;
+  // Grade = edge over the trade partner: this side's points per week vs. no trade, minus the other side's
+  // (the average of the others in a three-way deal). Most trades help both teams a little, so grading each
+  // side against "no trade" alone gives nearly everyone a B; the edge says who actually won.
+  const edgeOf = (s, t) => {
+    const others = t.sides.filter(o => o !== s && o.cf && o.cf.weeks);
+    if (!s.cf || !s.cf.weeks || !others.length) return null;
+    return s.cf.perWeek - others.reduce((a, o) => a + o.cf.perWeek, 0) / others.length;
+  };
   function gradeOf(s, t) {
-    if (t && t.minor) return "N/A";  // nobody in the deal started more than 2 weeks for his new team
+    if (t && isMinor(t)) return "N/A";  // nobody in the deal started more than 2 weeks for his new team
     const cf = s.cf;
     if (!cf || !cf.weeks) return "N/A";  // no lineup history (before 2019) or no games since
     if (cf.weeks < MIN_WEEKS) return "TBD";  // too few games since the trade to judge it
-    const p = cf.perWeek;
-    let g = p >= 8 ? 5 : p >= 4 ? 4 : p >= 1.5 ? 3 : p > -1.5 ? 2 : p > -4 ? 1 : 0;
-    const swing = (cf.wonBy || 0) - (cf.lostBy || 0);
-    if (swing >= 1) g++; else if (swing <= -1) g--;
-    return GRADES[Math.max(0, Math.min(5, g))];
+    const e = edgeOf(s, t);
+    if (e === null) return "N/A";
+    return GRADES[e >= 6 ? 5 : e >= 3 ? 4 : e >= 1 ? 3 : e > -1 ? 2 : e > -3 ? 1 : 0];
   }
   const gradeClass = g => !g || g === "N/A" || g === "TBD" ? "g-none" : g.startsWith("A") || g === "B" ? "g-good" : g === "C" ? "g-mid" : "g-bad";
   function tradeVerdict(t) {
     if (t.pending) return { winner: null, text: "Too early to judge · no games played since" };
-    if (t.minor) return { winner: null, text: "Minor trade · not graded" };
+    if (isMinor(t)) return { winner: null, text: "Minor trade · not graded" };
     if (t.sides.every(s => !s.cf)) return { winner: null, text: "Not graded · ESPN has no lineups for this season" };
     if (weeksSince(t) < MIN_WEEKS) return { winner: null, text: `Too early to judge · ${weeksSince(t)} of ${MIN_WEEKS} weeks played since` };
     const graded = t.sides.filter(s => s.cf && s.cf.weeks);
     if (graded.length < 2) return { winner: null, text: t.sides.every(s => !s.cf) ? "Not graded · ESPN has no lineups for this season" : "Not enough games after the trade to judge" };
     const best = graded.slice().sort((a, b) => b.cf.perWeek - a.cf.perWeek);
     const gap = best[0].cf.perWeek - best[1].cf.perWeek;
-    return gap < 1.5 ? { winner: null, text: `Even · within ${gap.toFixed(1)} pts/week vs. no trade` }
+    return gap < 1 ? { winner: null, text: `Even · within ${gap.toFixed(1)} pts/week of each other` }
       : { winner: best[0].m, text: `<b>${esc((D.managers[best[0].m] || {}).name || "")}</b> won it by ${gap.toFixed(1)} pts/week` };
   }
   const signed = (v, d = 1) => isNum(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) : "—";
@@ -1086,26 +1151,27 @@ svg text { font-family: var(--font-body); }
       const v = tradeVerdict(t);
       t.sides.forEach(s => {
         const c = card[s.m] || (card[s.m] = { n: 0, won: 0, lost: 0, even: 0, net: 0, swing: 0, gpa: [], minor: 0 });
-        c.n++; if (t.minor) c.minor++;
+        c.n++; if (isMinor(t)) c.minor++;
         const graded = judged(t);  // minor or too-recent trades count as trades but don't move grades or totals
         const g = gradeOf(s, t); if (graded && g && GPA[g] !== undefined) c.gpa.push(GPA[g]);
-        if (s.cf && s.cf.weeks && graded) { c.net += s.cf.net; c.swing += (s.cf.wonBy || 0) - (s.cf.lostBy || 0); }
+        if (s.cf && s.cf.weeks && graded) { c.net += s.cf.net; c.swing += s.cf.xWins || 0; }
         if (graded) { if (v.winner === null) c.even++; else if (v.winner === s.m) c.won++; else c.lost++; }
       });
     });
     const avgGrade = c => { if (!c.gpa.length) return "—"; const a = c.gpa.reduce((x, y) => x + y, 0) / c.gpa.length; return GRADES.slice().reverse().find(g => a >= GPA[g] - .5) || "F"; };
     const cardRows = Object.entries(card).sort((a, b) => b[1].net - a[1].net);
     $("scorecard").innerHTML = cardRows.length
-      ? `<thead><tr><th>Manager</th><th>Trades</th><th>Avg grade</th><th title="Minor trades excluded">Won</th><th title="Minor trades excluded">Lost</th><th title="Minor trades excluded">Even</th><th title="Lineup points gained vs. not trading, all weeks after each trade">Net pts vs. no trade</th><th title="Games won because of trades minus games lost because of them">Games swung</th></tr></thead><tbody>`
+      ? `<thead><tr><th>Manager</th><th>Trades</th><th>Avg grade</th><th title="Minor trades excluded">Won</th><th title="Minor trades excluded">Lost</th><th title="Minor trades excluded">Even</th><th title="Lineup points gained vs. not trading, all weeks after each trade">Net pts vs. no trade</th></tr></thead><tbody>`
         + cardRows.map(([m, c]) => { const ag = avgGrade(c); return `<tr class="${+m === state.sel ? "sel" : ""}"><td>${name(+m)}</td><td>${c.n}${c.minor ? ` <span class="muted">(${c.minor} minor)</span>` : ""}</td>`
           + `<td><span class="grade sm ${gradeClass(ag === "—" ? null : ag)}">${ag}</span></td><td>${c.won}</td><td>${c.lost}</td><td>${c.even}</td>`
-          + `<td class="${c.net >= 0 ? "pos" : "neg"}">${signed(c.net)}</td><td class="${c.swing > 0 ? "pos" : c.swing < 0 ? "neg" : ""}">${signed(c.swing, 0)}</td></tr>`; }).join("") + `</tbody>`
+          + `<td class="${c.net >= 0 ? "pos" : "neg"}">${signed(c.net)}</td></tr>`; }).join("") + `</tbody>`
       : `<tbody><tr><td class="empty">No trades found.</td></tr></tbody>`;
 
-    const shown = inYear.filter(t => (state.tradeTeam === "all" || t.sides.some(s => s.m === state.tradeTeam)) && !(state.tradeHideMinor && t.minor))
+    const shown = inYear.filter(t => (state.tradeTeam === "all" || t.sides.some(s => s.m === state.tradeTeam)) && !(state.tradeHideMinor && isMinor(t)))
       .sort((a, b) => b.y - a.y || b.wk - a.wk);
     const rk = (pos, n) => isNum(n) ? `${pos}${n}` : "—";
     let tagsOn = true;  // set per trade: no bought-low / sold-high calls until it has enough games
+    let ranksOn = true; // set per trade: rank while with the new team, once 3 weeks have been played (minor trades too)
     const tag = (before, after, bought) => {
       if (!tagsOn || !isNum(before) || !isNum(after)) return "";
       const moved = before - after;  // positive = ranked higher afterward
@@ -1114,32 +1180,146 @@ svg text { font-family: var(--font-body); }
       const label = bought ? (moved > 0 ? "Bought low" : "Bought high") : (moved < 0 ? "Sold high" : "Sold low");
       return ` <span class="tag ${good ? "t-good" : "t-bad"}">${label}</span>`;
     };
-    const playerRow = (g, bought, side) => `<div class="got-row"><span class="pname">${esc(g.name)} <span class="muted">${esc(g.pos)}</span>${tag(g.rankBefore, g.rankAfter, bought)}</span>`
-      + `<span class="rank" data-tip="${esc(`Rank by points before the trade → rest of the season · final season rank<br>${g.ptsBefore} pts before · ${g.ptsAfter} pts after`)}">${rk(g.pos, g.rankBefore)} → ${rk(g.pos, g.rankAfter)} · ${rk(g.pos, g.rankEnd)}</span>`
-      + `<span class="sub">${g.ptsAfter} pts after${isNum(g.starts) ? ` · started ${g.starts} wk${g.starts === 1 ? "" : "s"} (${(g.started || 0).toFixed(1)} pts) for ${bought ? name(side.m) : name(g.to)}` : ""}${!bought && isNum(g.to) ? "" : isNum(g.from) ? ` · from ${name(g.from)}` : ""}</span></div>`;
+    // Three ranks per player: at the trade, while on the team that got him, and at season's end
+    const playerRow = (g, bought, side) => {
+      const team = bought ? name(side.m) : name(g.to);
+      const withRank = ranksOn ? rk(g.pos, isNum(g.rankWith) ? g.rankWith : null) : "—";
+      return `<div class="got-row"><span class="pname">${esc(g.name)} <span class="muted">${esc(g.pos)}</span>${tag(g.rankBefore, g.rankWith, bought)}</span>`
+        + `<span class="sub ranks"><span data-tip="Rank by points this season up to the trade">${rk(g.pos, g.rankBefore)} at trade</span>`
+        + `<span data-tip="Rank by points over just the weeks he was on ${esc(team)}">${withRank} with ${team}</span>`
+        + `<span data-tip="Rank by points for the full season">${rk(g.pos, g.rankEnd)} final</span></span></div>`;
+    };
     $("tradeList").innerHTML = shown.length ? shown.map(t => {
       const v = tradeVerdict(t);
       tagsOn = judged(t);
+      ranksOn = !t.pending && weeksSince(t) >= MIN_WEEKS;
       const sides = t.sides.map(s => {
         const g = t.pending ? null : gradeOf(s, t), cf = s.cf || {}, season = ((D.seasons[t.y] || [])[s.m]);
         const label = season ? finishLabel(t.y, season) : null;
         return `<div class="side ${!t.pending && v.winner === s.m ? "won" : ""}">
           <div class="side-name"><span class="grade ${gradeClass(g)}" title="Trade grade">${g || "—"}</span><b>${name(s.m)}</b>${label ? `<span class="pill ${LABEL_PILL[label]}">${label}</span>` : ""}</div>
-          <div class="side-totals four">
-            <div data-tip="Points per week vs. the same lineups without the trade, over ${cf.weeks || 0} regular-season weeks"><span class="v ${tagsOn && cf.perWeek > 0 ? "pos" : tagsOn && cf.perWeek < 0 ? "neg" : ""}">${tagsOn ? signed(cf.perWeek) : "—"}</span><span class="k">Pts/wk vs. no trade</span></div>
-            <div data-tip="Games the trade turned into wins (+) or losses (−)"><span class="v">${tagsOn && isNum(cf.wonBy) ? `+${cf.wonBy} / −${cf.lostBy}` : "—"}</span><span class="k">Games swung</span></div>
-            <div data-tip="Team points per game before → after the trade, regular season"><span class="v">${isNum(s.ppgBefore) ? s.ppgBefore.toFixed(1) : "—"} → ${tagsOn && isNum(s.ppgAfter) ? s.ppgAfter.toFixed(1) : "—"}</span><span class="k">Team PPG</span></div>
-            <div><span class="v">${isNum(s.started) ? s.started.toFixed(1) : "—"}</span><span class="k">Started pts</span></div>
+          <div class="side-totals">
+            <div data-tip="Lineup points per week vs. the same lineups without the trade, regular season plus championship-bracket weeks"><span class="v ${tagsOn && cf.perWeek > 0 ? "pos" : tagsOn && cf.perWeek < 0 ? "neg" : ""}">${tagsOn ? signed(cf.perWeek) : "—"}</span><span class="k">Pts/wk vs. no trade</span></div>
+            <div data-tip="Total lineup points gained or lost because of the trade"><span class="v ${tagsOn && cf.net > 0 ? "pos" : tagsOn && cf.net < 0 ? "neg" : ""}">${tagsOn ? signed(cf.net) : "—"}</span><span class="k">Season pts added</span></div>
+            <div data-tip="Weeks of games this grade is based on"><span class="v">${cf.weeks || 0}</span><span class="k">Weeks counted</span></div>
           </div>
           <div class="got"><span class="k-label">Received</span>${s.got.length ? s.got.map(gp => playerRow(gp, true, s)).join("") : `<span class="muted">Nothing</span>`}</div>
           <div class="got"><span class="k-label">Gave up</span>${(s.gave || []).length ? s.gave.map(gp => playerRow(gp, false, s)).join("") : `<span class="muted">Nothing</span>`}</div>
         </div>`;
       }).join("");
       return `<article class="trade ${t.sides.some(s => s.m === state.sel) ? "sel-trade" : ""}">
-        <div class="trade-head"><span class="when">${t.y} · Week ${t.wk}${t.minor ? ` <span class="tag t-minor" title="No player in this trade started more than 2 weeks for his new team">Minor</span>` : ""}</span><span class="verdict">${v.text}</span></div>
+        <div class="trade-head"><span class="when">${t.y} · Week ${t.wk}${isMinor(t) ? ` <span class="tag t-minor" title="No player in this trade started more than 2 weeks for his new team">Minor</span>` : ""}${t.unverified ? ` <span class="tag t-bad" title="Found from week-to-week roster moves; ESPN's records for this season couldn't confirm it was a trade rather than a pickup">Unverified</span>` : ""}</span><span class="verdict">${v.text}</span></div>
         <div class="trade-sides">${sides}</div>
       </article>`;
     }).join("") : `<div class="card empty">No trades match these filters.</div>`;
+  }
+
+  // ---------- Playoffs ----------
+  // Win chance from projections, like ESPN: the gap between two lineups' actual scores typically lands within
+  // about 35 points of the gap in their projections, so a projected edge turns into a probability with a bell curve
+  const SPREAD = 35;
+  const erf = x => { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x);
+    return s * (1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x)); };
+  const winChance = (pa, pb) => 0.5 * (1 + erf((pa - pb) / SPREAD / Math.SQRT2));
+
+  function renderPlayoffs() {
+    const years = D.years.slice().sort((a, b) => b - a);
+    if (!years.includes(state.poYear)) state.poYear = years[0];
+    $("poYear").innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join("");
+    $("poYear").value = String(state.poYear);
+    const y = state.poYear, line = m => (D.seasons[y] || [])[m] || null;
+    const reg = (D.regWeeks || {})[y] || Math.max(...D.games.filter(g => g.y === y && !g.po).map(g => g.wk));
+    const po = Number((D.playoffTeams || {})[y]) || 6, size = Number((D.sizes || {})[y]) || 12;
+    const bySeed = {};
+    D.managers.forEach((_, m) => { const l = line(m); if (l && isNum(l.seed)) bySeed[l.seed] = m; });
+    const seedOf = m => (line(m) || {}).seed;
+    const nm = m => esc((D.managers[m] || {}).name || "");
+    const score = (wk, m) => {
+      const wkScores = ((D.playoffScores || {})[y] || {})[wk];
+      if (wkScores && isNum(wkScores[m])) return wkScores[m];
+      const g = D.games.find(g => g.y === y && g.wk === wk && (g.a === m || g.b === m));
+      return g ? (g.a === m ? g.sa : g.sb) : null;
+    };
+    const espnWinner = (wk, a, b) => {  // ESPN's own result (applies its tiebreaker) for championship games
+      const g = D.games.find(g => g.y === y && g.wk === wk && g.po && ((g.a === a && g.b === b) || (g.a === b && g.b === a)));
+      return g ? (g.sa >= g.sb ? g.a : g.b) : null;
+    };
+    const up = D.upcoming && D.upcoming.y === y ? D.upcoming : null;
+    const proj = (wk, m) => up && up.mp === wk && up.teams && up.teams[m] ? up.teams[m].proj : null;
+    const S = s => bySeed[s] !== undefined ? { m: bySeed[s] } : { tbd: `${s} seed` };
+
+    // One game: real result if both teams have a score that week, otherwise projections and win chance
+    function play(wk, a, b) {
+      const g = { wk, a, b, winner: null, loser: null };
+      if (a.m === undefined || b.m === undefined) return g;
+      const sa = score(wk, a.m), sb = score(wk, b.m);
+      if (isNum(sa) && isNum(sb) && (sa || sb)) {
+        g.sa = sa; g.sb = sb;
+        g.winner = espnWinner(wk, a.m, b.m) ?? (sa >= sb ? a.m : b.m);
+        g.loser = g.winner === a.m ? b.m : a.m;
+      } else {
+        g.pa = proj(wk, a.m); g.pb = proj(wk, b.m);
+        if (isNum(g.pa) && isNum(g.pb)) g.prob = winChance(g.pa, g.pb);
+      }
+      return g;
+    }
+    const W = (g, label) => g.winner !== null ? { m: g.winner } : { tbd: `Winner of ${label}` };
+    const L = (g, label) => g.loser !== null ? { m: g.loser } : { tbd: `Loser of ${label}` };
+    const lbl = g => [g.a, g.b].map(s => s.m !== undefined ? seedOf(s.m) : "?").join("/");
+
+    function row(side, g, which) {
+      if (side.m === undefined) return `<div class="mu-row tbd"><span class="sd"></span><span class="nm"><b>${esc(side.tbd)}</b></span><span class="sc"></span></div>`;
+      const cls = g.winner === null ? "" : g.winner === side.m ? "win" : "lose";
+      const sc = which === "a" ? g.sa : g.sb, pr = which === "a" ? g.pa : g.pb;
+      const pct = isNum(g.prob) ? Math.round((which === "a" ? g.prob : 1 - g.prob) * 100) : null;
+      const right = isNum(sc) ? `<b>${sc.toFixed(2)}</b>` : isNum(pr) ? `${pr.toFixed(1)}<small>proj · ${pct}%</small>` : "";
+      return `<div class="mu-row ${cls}"><span class="sd">${seedOf(side.m) ?? ""}</span><span class="nm"><b>${nm(side.m)}</b><span>${esc((D.managers[side.m] || {}).team || "")}</span></span><span class="sc">${right}</span></div>`;
+    }
+    function card(g, note) {
+      const mine = [g.a.m, g.b.m].includes(state.sel);
+      const bar = isNum(g.prob) ? `<div class="wp" title="Win chance from projections"><span style="flex:${g.prob}"></span><span style="flex:${1 - g.prob}"></span></div>` : "";
+      const status = g.winner !== null ? "Final" : isNum(g.prob) ? "Projected" : "";
+      return `<div class="mu ${mine ? "mine" : ""}">${row(g.a, g, "a")}${row(g.b, g, "b")}${bar}<div class="mu-foot">Week ${g.wk}${status ? ` · ${status}` : ""}${note ? ` · ${note}` : ""}</div></div>`;
+    }
+    const round = (head, games) => `<div class="round"><span class="round-head">${head}</span>${games.join("")}</div>`;
+
+    // Championship: fixed bracket (1 meets the 4/5 winner, 2 meets the 3/6 winner), as the league has played it
+    let champ = "", final;
+    if (po === 8) {
+      const r1 = [play(reg + 1, S(1), S(8)), play(reg + 1, S(4), S(5)), play(reg + 1, S(3), S(6)), play(reg + 1, S(2), S(7))];
+      const r2 = [play(reg + 2, W(r1[0], "1/8"), W(r1[1], "4/5")), play(reg + 2, W(r1[3], "2/7"), W(r1[2], "3/6"))];
+      final = play(reg + 3, W(r2[0], "semifinal 1"), W(r2[1], "semifinal 2"));
+      champ = round("Quarterfinals", r1.map(g => card(g))) + round("Semifinals", r2.map(g => card(g))) + round("Final", [card(final)]);
+    } else {
+      const r1 = [play(reg + 1, S(3), S(6)), play(reg + 1, S(4), S(5))];
+      const r2 = [play(reg + 2, S(1), W(r1[1], "4/5")), play(reg + 2, S(2), W(r1[0], "3/6"))];
+      final = play(reg + 3, W(r2[0], "1 seed's semifinal"), W(r2[1], "2 seed's semifinal"));
+      champ = round("Round 1 · 1 and 2 seeds on bye", r1.map(g => card(g))) + round("Semifinals", r2.map(g => card(g))) + round("Final", [card(final)]);
+    }
+    $("poChamp").innerHTML = champ;
+
+    // 7th-place game: seeds 7 and 8, only with a 6-team playoff
+    $("poSeventhWrap").hidden = po !== 6;
+    if (po === 6) $("poSeventh").innerHTML = round("Seeds 7 vs 8", [card(play(reg + 1, S(7), S(8)), "format TBD, shown as one game")]);
+
+    // Sacko bowl: losers advance
+    const s9 = size - 3, sk1 = play(reg + 1, S(s9), S(size)), sk2 = play(reg + 1, S(s9 + 1), S(size - 1));
+    const sacko = play(reg + 2, L(sk1, `${s9}/${size}`), L(sk2, `${s9 + 1}/${size - 1}`));
+    const ninth = play(reg + 2, W(sk1, `${s9}/${size}`), W(sk2, `${s9 + 1}/${size - 1}`));
+    $("poSacko").innerHTML = round("Round 1", [card(sk1), card(sk2)])
+      + round("Sacko game · loser takes the Sacko", [card(sacko)]) + round(`${s9}th-place game`, [card(ninth)]);
+
+    // Headline results
+    const tiles = [];
+    if (final.winner !== null) tiles.push(["Champion", nm(final.winner)], ["Runner-up", nm(final.loser)]);
+    if (sacko.loser !== null) tiles.push(["Sacko", nm(sacko.loser)]);
+    $("poBanner").innerHTML = tiles.map(([k, v]) => `<div><span class="k">${k}</span><span class="v">${v}</span></div>`).join("");
+    $("poTitle").textContent = `${y} playoffs`;
+    const started = D.games.some(g => g.y === y && g.po) || Object.keys(((D.playoffScores || {})[y]) || {}).length;
+    $("poNote").textContent = (!started && !Object.keys(bySeed).length ? "No standings yet for this season." :
+      (up ? `Win chances come from each lineup's projected points for Week ${up.mp} as of the last data update. ` : "")
+      + (po === 8 ? "This season had 8 playoff teams. " : "")
+      + "Seeds are final regular-season standings. Matchups after Round 1 follow the league's fixed bracket.");
   }
 
   // ---------- Records ----------
@@ -1228,9 +1408,9 @@ svg text { font-family: var(--font-body); }
   }
 
   function showView(v) {
-    if (!["dashboard", "draft", "tendencies", "trades", "records"].includes(v)) v = "dashboard";
+    if (!["dashboard", "playoffs", "draft", "tendencies", "trades", "records"].includes(v)) v = "dashboard";
     state.view = v;
-    ["dashboard", "draft", "tendencies", "trades", "records"].forEach(k => {
+    ["dashboard", "playoffs", "draft", "tendencies", "trades", "records"].forEach(k => {
       $("view-" + k).hidden = k !== v;
       $("tab-" + k).setAttribute("aria-selected", String(k === v));
     });
@@ -1249,7 +1429,7 @@ svg text { font-family: var(--font-body); }
     if (!M[state.metric] || M[state.metric].noChart) state.metric = "avgFinish";
     if (!M[state.sortKey]) state.sortKey = "avgFinish";
     $("mgrSelect").innerHTML = rows.map(r => `<option value="${r.i}">${esc(r.name)} · ${esc(r.team)}</option>`).join("");
-    renderSummary(rows); renderBoard(rows, former); renderTabs(); renderChart(rows); renderWins(rows); renderProfile(rows); renderMatrix(rows); renderTrades(rows); renderRecords(); renderDraft(rows); renderLiveDraft(rows); renderTendencies(rows);
+    renderSummary(rows); renderBoard(rows, former); renderTabs(); renderChart(rows); renderWins(rows); renderProfile(rows); renderMatrix(rows); renderTrades(rows); renderRecords(); renderDraft(rows); renderLiveDraft(rows); renderTendencies(rows); renderPlayoffs();
   }
 
   function init() {
@@ -1266,10 +1446,11 @@ svg text { font-family: var(--font-body); }
     $("tradeYear").onchange = e => { state.tradeYear = e.target.value === "all" ? "all" : +e.target.value; save(); render(); };
     $("tradeTeam").onchange = e => { state.tradeTeam = e.target.value === "all" ? "all" : +e.target.value; save(); render(); };
     $("tradeHideMinor").onchange = e => { state.tradeHideMinor = e.target.checked; save(); render(); };
+    $("poYear").onchange = e => { state.poYear = +e.target.value; render(); };
     document.querySelectorAll(".views button").forEach(b => b.onclick = () => showView(b.dataset.view));
     const fromLink = (location.hash || "").slice(1);
     renderData(); renderMethod(); render();
-    showView(["draft", "tendencies", "trades", "records"].includes(fromLink) ? fromLink : state.view);
+    showView(["playoffs", "draft", "tendencies", "trades", "records"].includes(fromLink) ? fromLink : state.view);
   }
 
   (async () => {
