@@ -130,6 +130,12 @@ table { border-collapse: collapse; width: 100%; }
 /* Playoff brackets */
 .po-section { display: grid; gap: 10px; }
 .po-section h3 { font-size: 1.1rem; }
+.live-impact { display: grid; gap: 8px; }
+.live-impact table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+.live-impact th, .live-impact td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.live-impact th { font: 600 .66rem/1.2 var(--font-body); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.live-impact tr.top td { border-top: 2px solid var(--line); }
+.live-impact td.num, .live-impact .num { font-family: var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .po-banner { display: flex; flex-wrap: wrap; gap: 10px; }
 .po-banner:empty { display: none; }
 .po-banner > div { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; display: grid; gap: 2px; min-width: 0; }
@@ -409,6 +415,7 @@ svg text { font-family: var(--font-body); }
       <h3>Sacko bowl</h3>
       <p class="metric-desc">Seeds 9–12. Week 1: 9 vs 12 and 10 vs 11. Week 2: the two losers play, and the loser of that game takes the Sacko; the two winners play for 9th.</p>
       <div class="scroll-x"><div class="bracket" id="poSacko"></div></div>
+      <div id="poSackoLive"></div>
     </div>
   </section>
   </div>
@@ -1277,7 +1284,9 @@ svg text { font-family: var(--font-body); }
       return g ? (g.sa >= g.sb ? g.a : g.b) : null;
     };
     const up = D.upcoming && D.upcoming.y === y ? D.upcoming : null;
-    const proj = (wk, m) => up && up.mp === wk && up.teams && up.teams[m] ? up.teams[m].proj : null;
+    // Live projection (real points for starters who have played + projections for the rest), like ESPN's live odds
+    const projOf = (wk, m, key) => up && up.mp === wk && up.teams && up.teams[m] && isNum(up.teams[m][key]) ? up.teams[m][key] : null;
+    const proj = (wk, m) => projOf(wk, m, "live") ?? projOf(wk, m, "proj");
     const S = s => bySeed[s] !== undefined ? { m: bySeed[s] } : { tbd: `${s} seed` };
 
     // One game: real result if both teams have a score that week, otherwise projections and win chance
@@ -1341,6 +1350,31 @@ svg text { font-family: var(--font-body); }
     const ninth = play(w2, W(sk1, `${s9}/${size}`), W(sk2, `${s9 + 1}/${size - 1}`));
     $("poSacko").innerHTML = round("Round 1", [card(sk1), card(sk2)])
       + round("Sacko game · loser takes the Sacko", [card(sacko)]) + round(`${s9}th-place game`, [card(ninth)]);
+
+    // Thursday night (or any games already played this week): how the Sacko matchups' odds moved
+    const liveGames = up ? [sk1, sk2, sacko, ninth].filter(g => g.wk === up.mp && g.a.m !== undefined && g.b.m !== undefined && g.winner === null) : [];
+    const T = m => (up && up.teams && up.teams[m]) || {};
+    const anyPlayed = liveGames.some(g => (T(g.a.m).played || []).length || (T(g.b.m).played || []).length);
+    if (!anyPlayed) $("poSackoLive").innerHTML = "";
+    else {
+      const asOf = up.asOf ? new Date(up.asOf).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "the last update";
+      const pct = p => Math.round(p * 100) + "%";
+      const players = m => (T(m).played || []).length
+        ? T(m).played.map(p => `${esc(p.name || "")} <span class="muted">${esc(p.pos || "")}</span> <b class="num ${p.pts >= p.proj ? "pos" : "neg"}">${p.pts.toFixed(1)}</b> <span class="muted num">/ ${p.proj.toFixed(1)}</span>`).join("<br>")
+        : `<span class="muted">Nobody yet</span>`;
+      const rowsHtml = liveGames.map(g => {
+        const before = winChance(T(g.a.m).proj, T(g.b.m).proj), now = winChance(T(g.a.m).live, T(g.b.m).live);
+        return [[g.a.m, before, now], [g.b.m, 1 - before, 1 - now]].map(([m, b, n], i) => {
+          const d = Math.round(n * 100) - Math.round(b * 100);
+          return `<tr${i ? "" : ' class="top"'}><td><b>${nm(m)}</b> <span class="muted">${seedOf(m) ?? ""} seed</span></td><td>${players(m)}</td>`
+            + `<td class="num">${T(m).proj.toFixed(1)} → ${T(m).live.toFixed(1)}</td>`
+            + `<td class="num">${pct(b)} → <b>${pct(n)}</b> <span class="${d > 0 ? "pos" : d < 0 ? "neg" : "muted"}">${d > 0 ? "▲" : d < 0 ? "▼" : ""}${d ? Math.abs(d) : "±0"}</span></td></tr>`;
+        }).join("");
+      }).join("");
+      $("poSackoLive").innerHTML = `<div class="card live-impact"><h3>Thursday night impact</h3>`
+        + `<p class="metric-desc">Win chances before any games, from each lineup's projected points, vs. now, with real points for starters who have played and projections for the rest. As of ${esc(asOf)}.</p>`
+        + `<div class="scroll-x"><table><thead><tr><th>Team</th><th>Played so far (pts / proj)</th><th>Projected total, before → now</th><th>Win chance, before → now</th></tr></thead><tbody>${rowsHtml}</tbody></table></div></div>`;
+    }
 
     // Headline results
     const tiles = [];
