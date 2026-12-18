@@ -469,6 +469,7 @@ def parse_entry(entry: dict, sp: int) -> dict:
         "proj": proj,
         "played": played,
         "pro_team": player.get("proTeamId"),
+        "name": player.get("fullName"),
         "pos": POSITION_NAMES.get(player.get("defaultPositionId"), "Other"),
         "acq": entry.get("acquisitionType"),  # DRAFT, ADD or TRADE
         "acqDate": entry.get("acquisitionDate"),
@@ -651,9 +652,16 @@ def process_season(api: Espn, year: int, box_scores: bool) -> dict | None:
                     continue
                 entries = [parse_entry(e, sp) for e in ((t.get("roster") or {}).get("entries") or [])]
                 starters = [e for e in entries if e["slot"] not in NON_STARTER_SLOTS]
-                teams_proj[key_of[t["id"]]] = {"proj": round(sum(e["proj"] for e in starters), 2),
-                                               "actual": round(sum(e["actual"] for e in starters), 2)}
-            upcoming = {"mp": mp, "sp": sp, "teams": teams_proj}
+                # proj: the lineup's original projection. live: real points for starters who have played this
+                # week plus projections for the rest, the way ESPN's live win odds work.
+                teams_proj[key_of[t["id"]]] = {
+                    "proj": round(sum(e["proj"] for e in starters), 2),
+                    "actual": round(sum(e["actual"] for e in starters), 2),
+                    "live": round(sum(e["actual"] if e["played"] else e["proj"] for e in starters), 2),
+                    "played": [{"name": e["name"], "pos": e["pos"], "proj": round(e["proj"], 2), "pts": round(e["actual"], 2)}
+                               for e in starters if e["played"]],
+                    "left": sum(1 for e in starters if not e["played"])}
+            upcoming = {"mp": mp, "sp": sp, "asOf": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"), "teams": teams_proj}
         except Exception as e:  # noqa: BLE001
             log(f"  {year}: couldn't load projections for week {sp} ({e})")
 
@@ -810,7 +818,7 @@ def assemble(league_id: int, results: list[dict]) -> dict:
         playoff_scores[str(r["year"])] = {str(mp): {str(ix(k)): pts for k, pts in by.items()} for mp, by in (r.get("playoffScores") or {}).items()}
         reg_weeks[str(r["year"])] = r.get("regWeeks")
         if r.get("upcoming"):
-            upcoming = {"y": r["year"], "mp": r["upcoming"]["mp"], "sp": r["upcoming"]["sp"],
+            upcoming = {"y": r["year"], "mp": r["upcoming"]["mp"], "sp": r["upcoming"]["sp"], "asOf": r["upcoming"].get("asOf"),
                         "teams": {str(ix(k)): v for k, v in r["upcoming"]["teams"].items()}}
         for t in r.get("trades", []):
             trades.append({"y": r["year"], "wk": t["wk"], "date": t["date"], "minor": t.get("minor", False),
