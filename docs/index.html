@@ -639,6 +639,7 @@ svg text { font-family: var(--font-body); }
         avgFinish: fin.length ? fin.reduce((a, b) => a + b, 0) / fin.length : null,
         best: fin.length ? Math.min(...fin) : null, worst: fin.length ? Math.max(...fin) : null,
         w: r.w, l: r.l, t: r.t, winPct: played ? (r.w + r.t / 2) / played : null,
+        winRate: played ? (r.w + r.t / 2) / played * 100 : null,
         pf: played ? r.pf : null, pa: played ? r.pa : null,
         ppg: played ? r.pf / played : null, papg: played ? r.pa / played : null,
         pw: r.pw, pl: r.pl, poPct: r.pw + r.pl ? r.pw / (r.pw + r.pl) : null,
@@ -719,6 +720,8 @@ svg text { font-family: var(--font-body); }
       desc: "Mean final standing per finished season, after playoffs. 1st is the champion. The line shows best to worst finish." },
     { key: "record", label: "Record", short: "Total record", better: 1, sortVal: r => r.winPct, fmt: (v, r) => recStr(r.w, r.l, r.t), noChart: true,
       desc: "All-time wins and losses, regular season and championship bracket. See the head-to-head grid for each pairing." },
+    { key: "winRate", label: "Win %", short: "Win %", better: 1, fmt: fmtPct,
+      desc: "Share of all counted games won, regular season and championship bracket. Ties count as half a win." },
     { key: "poRecord", label: "Playoff record", short: "Playoff record", better: 1, sortVal: r => r.poPct, fmt: (v, r) => `${r.pw}-${r.pl}`, noChart: true,
       desc: "Wins and losses in championship-bracket games. Once a team is knocked out, its consolation games don't count." },
     { key: "pf", label: "Points for", short: "Total points for", better: 1, fmt: fmtPts,
@@ -1109,6 +1112,7 @@ svg text { font-family: var(--font-body); }
 
   function renderMethod() {
     const how = {
+      winRate: "Wins (plus half of any ties) divided by games played, from the same games as Total record.",
       avgFinish: "<code>team.rankCalculatedFinal</code> from <code>mTeam</code> for each finished season, averaged.",
       record: "Every decided matchup in <code>schedule[]</code> (<code>mMatchup</code>), grouped by owner pair. Regular season plus the winners bracket; consolation games are left out.",
       wae: "From <code>schedule[]</code> scores: each week, compare every team's points to the rest of the league to get all-play wins. Actual win rate minus that.",
