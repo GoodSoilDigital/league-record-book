@@ -643,7 +643,8 @@ svg text { font-family: var(--font-body); }
         pf: played ? r.pf : null, pa: played ? r.pa : null,
         ppg: played ? r.pf / played : null, papg: played ? r.pa / played : null,
         pw: r.pw, pl: r.pl, poPct: r.pw + r.pl ? r.pw / (r.pw + r.pl) : null,
-        sacko: finished.length ? finished.filter(l => l.label === "Bottom 4" || l.label === "Sacko").length : null,
+        sacko: finished.length ? finished.filter(l => l.label === "Sacko").length : null,
+        sackoApps: finished.length ? finished.filter(l => l.label === "Bottom 4" || l.label === "Sacko").length : null,
         regW: (sum("w") || 0) + (sum("t") || 0) / 2, xw: sum("xw") || 0,
         wae: g ? ((sum("w") || 0) + (sum("t") || 0) / 2 - (sum("xw") || 0)) / g * 100 : null,
         playoffs: lines.filter(l => ["Champion", "Runner-up", "Playoffs"].includes(l.label)).length,
@@ -736,10 +737,10 @@ svg text { font-family: var(--font-body); }
       desc: "Actual win rate minus all-play win rate, regular season only. All-play counts how many teams you'd have beaten each week. Positive means schedule luck went your way." },
     { key: "playoffs", label: "Playoffs", short: "Playoff appearances", better: 1, fmt: fmtInt,
       desc: "Seasons that ended with a playoff seed." },
-    { key: "sacko", label: "Sacko", short: "Sacko appearances", better: -1, fmt: fmtInt,
-      desc: "Finished seasons ending in the bottom four of the regular-season standings." },
-    { key: "inj", label: "Mid-game injuries", short: "Starters injured mid-game", better: -1, fmt: fmtInt,
-      desc: "Starters who played, scored under 40% of their projection, then missed the next week (IR or no stats, not a bye). Box scores exist from 2019 on." },
+    { key: "sacko", label: "Sackos", short: "Sackos", better: -1, fmt: fmtInt,
+      desc: "Times losing the Sacko game, the last game of the Sacko tournament." },
+    { key: "sackoApps", label: "Sacko tournaments", short: "Sacko tournament appearances", better: -1, fmt: fmtInt,
+      desc: "Seasons finishing in the bottom four of the regular-season standings, which puts a team in the Sacko tournament." },
     { key: "ss", label: "Start/sit %", short: "Start/sit correct %", better: 1, fmt: fmtPct,
       desc: "Share of lineup slots where the starter outscored every eligible bench player for that slot. Box scores exist from 2019 on." },
   ];
@@ -792,14 +793,14 @@ svg text { font-family: var(--font-body); }
   function renderSummary(rows) {
     const pick = (k, dir) => rows.filter(r => val(M[k], r) !== null).sort(cmp(M[k], dir))[0];
     const champs = rows.slice().sort((a, b) => b.titles - a.titles)[0];
-    const lucky = pick("wae", -1), unlucky = pick("wae", 1), coach = pick("ss", -1), cursed = pick("inj", -1);
+    const lucky = pick("wae", -1), unlucky = pick("wae", 1), coach = pick("ss", -1), cursed = pick("sacko", -1);
     const ys = D.years.filter(inRange), range = state.from === state.to ? state.from : `${state.from}–${state.to}`;
     const tiles = [
       ["Seasons", range, `${ys.length} season${ys.length > 1 ? "s" : ""} · ${rows.length} managers`],
       ["Most titles", champs ? champs.titles : "—", champs && champs.titles ? `${champs.name} · ${champs.team}` : "No finished seasons in range"],
       ["Luckiest schedule", lucky ? fmtSigned(lucky.wae) : "—", lucky ? `${lucky.name} · ${unlucky.name} unluckiest at ${fmtSigned(unlucky.wae)}` : "No games in range"],
       ["Best lineup setter", coach ? fmtPct(coach.ss) : "—", coach ? `${coach.name} · start/sit correct` : "No box scores in range"],
-      ["Most mid-game injuries", cursed ? cursed.inj : "—", cursed ? `${cursed.name} · starters lost in-game` : "No box scores in range"],
+      ["Most Sackos", cursed && cursed.sacko ? cursed.sacko : "—", cursed && cursed.sacko ? `${rows.filter(r => r.sacko === cursed.sacko).map(r => r.name).join(", ")}` : "No Sackos in these seasons"],
     ];
     $("summary").innerHTML = tiles.map(([k, v, w]) => `<div><span class="eyebrow">${k}</span><span class="big num">${esc(v)}</span><span class="who">${esc(w)}</span></div>`).join("");
   }
@@ -1076,11 +1077,11 @@ svg text { font-family: var(--font-body); }
         <div><span class="v num">${show(M.avgFinish, r)}</span><span class="k">Avg finish${rk("avgFinish")}</span></div>
         <div><span class="v num ${r.wae === null ? "" : r.wae >= 0 ? "pos" : "neg"}">${show(M.wae, r)}</span><span class="k">Wins above exp.</span></div>
         <div><span class="v num">${r.poSeasons ? `${r.playoffs || 0}/${r.poSeasons}` : "—"}</span><span class="k">Playoffs</span></div>
-        <div><span class="v num">${show(M.sacko, r)}</span><span class="k">Sacko apps</span></div>
+        <div><span class="v num">${show(M.sacko, r)}</span><span class="k">Sackos</span></div>
         <div><span class="v num">${show(M.pf, r)}</span><span class="k">Points for${rk("pf")}</span></div>
         <div><span class="v num">${show(M.pa, r)}</span><span class="k">Points against</span></div>
         <div><span class="v num">${show(M.ss, r)}</span><span class="k">Start/sit${rk("ss")}</span></div>
-        <div><span class="v num">${show(M.inj, r)}</span><span class="k">Mid-game inj.</span></div>
+        <div><span class="v num">${show(M.sackoApps, r)}</span><span class="k">Sacko tourneys</span></div>
         <div><span class="v num">${show(M.ppg, r)}</span><span class="k">Pts / game${rk("ppg")}</span></div>
         <div><span class="v num">${show(M.papg, r)}</span><span class="k">Against / game</span></div>
       </div>
@@ -1121,7 +1122,8 @@ svg text { font-family: var(--font-body); }
       pa: "Sum of your opponents' scores in those same games.",
       ppg: "Points for divided by the number of counted games.",
       papg: "Points against divided by the number of counted games.",
-      sacko: "Finished seasons where <code>playoffSeed</code> (final regular-season standing) was in the bottom four of the league.",
+      sacko: "The Sacko tournament replayed from each team's real scores: seeds 9 vs 12 and 10 vs 11, losers advance, and the loser of the second game takes the Sacko.",
+      sackoApps: "Seasons where <code>playoffSeed</code> (final regular-season standing) was in the bottom four of the league.",
       trades: "Completed trades from the league's Recent Activity feed (<code>kona_league_communication</code>), the same list as ESPN's Recent Activity page. Each trade counts from the first week that kicked off after it went through. Weekly player points from <code>kona_player_info</code> give positional ranks before and after; weekly box scores give points each player scored in the new team's starting lineup.",
       inj: "Weekly box scores (<code>mBoxscore</code> per <code>scoringPeriodId</code>): starters who played, scored under 40% of a 5+ point projection, and the next week sat on IR or recorded no stats outside their bye. ESPN only keeps a player's current injury tag, so this is an estimate.",
       ss: "Weekly <code>rosterForCurrentScoringPeriod</code>: a starting slot is correct when no bench player eligible for it (<code>eligibleSlots</code>) scored more.",
