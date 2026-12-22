@@ -639,10 +639,13 @@ def process_season(api: Espn, year: int, box_scores: bool) -> dict | None:
 
     # The week coming up (season still going): each team's projected starting-lineup points, for win odds
     upcoming = None
-    undecided = [m.get("matchupPeriodId", 0) for m in data.get("schedule", []) if m.get("winner") == "UNDECIDED"]
-    if not complete and undecided:
-        mp = min(undecided)
-        periods = (data["settings"]["scheduleSettings"].get("matchupPeriods") or {})
+    # Only two-team matchups say which week is next: ESPN leaves playoff byes undecided forever
+    real = [m for m in data.get("schedule", []) if m.get("home") and m.get("away")]
+    undecided = [m.get("matchupPeriodId", 0) for m in real if m.get("winner") == "UNDECIDED"]
+    decided = [m.get("matchupPeriodId", 0) for m in real if m.get("winner") != "UNDECIDED"]
+    periods = (data["settings"]["scheduleSettings"].get("matchupPeriods") or {})
+    mp = min(undecided) if undecided else (max(decided) + 1 if decided and str(max(decided) + 1) in periods else None)
+    if not complete and mp:
         sp = (periods.get(str(mp)) or [mp])[0]
         try:
             roster = api.league(year, ["mRoster"], {"scoringPeriodId": sp}) or {}
